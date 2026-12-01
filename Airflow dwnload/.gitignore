@@ -1,0 +1,3 @@
+# Downloaded runtime logs are local evidence and may contain sensitive details.
+*
+!.gitignore

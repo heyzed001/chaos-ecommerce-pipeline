@@ -50,6 +50,22 @@ changes. Both real environment files are ignored.
 
 Airflow runs separately in Docker; do not install it into the dbt environment.
 
+## Sales dashboard
+
+Streamlit reads your existing daily and regional Snowflake marts with currency
+and date filters, revenue/order charts, historical-region comparisons, quality
+indicators and CSV downloads. It uses root `.env` and performs read-only queries.
+
+From the repository root with your Python environment activated:
+
+```powershell
+python -m pip install -r dashboard/requirements.txt
+python -m streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
+```
+
+Open **http://localhost:8501**. See [dashboard/README.md](dashboard/README.md)
+for permissions, refresh behavior, testing and the legacy local interpreter path.
+
 ## Generate source data
 
 From the repository root with the environment activated:

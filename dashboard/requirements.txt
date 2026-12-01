@@ -1,0 +1,5 @@
+# Separate from root requirements so Airflow images do not install UI packages.
+streamlit==1.67.0
+pandas>=2.2,<3.0
+snowflake-connector-python[pandas]>=3.12,<4.0
+python-dotenv>=1.0,<2.0

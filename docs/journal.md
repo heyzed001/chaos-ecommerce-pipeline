@@ -350,3 +350,44 @@ tasks. The run started at 14:09:25 and ended at 14:15:38 Africa/Lagos on Novembe
 executable/profile configuration and first-instance dependency handling work
 during actual execution. The scheduled run leaves check_idempotency=false, so
 successful count-task no-ops do not establish a live before/after comparison.
+
+## Streamlit reporting dashboard - 2026-12-01
+
+Added dashboard/app.py with a local Streamlit sales dashboard reading the two
+existing daily/regional revenue marts and fact batch/load metadata. Filters
+select one currency and an order-date range. Revenue/order charts, historical
+regional comparisons, cost/margin availability, overlapping quality indicators,
+and filtered CSV exports use the marts' existing reporting policy. AOV is derived
+from eligible revenue divided by eligible orders. Unknown costs are never
+silently converted to zero, and unknown regional geography is retained.
+
+Credentials use the existing root .env loader and optional key-pair support;
+no secrets or new warehouse objects are created. Identifier settings are
+validated and filter values are bound parameters. Dashboard SQL is SELECT-only,
+with session/query timeouts, a query tag, closed connections and five-minute
+data caching namespaced by warehouse identity. The refresh button clears these
+caches. Local startup binds to 127.0.0.1:8501; this is separate from Airflow and
+does not configure public hosting or viewer authentication.
+
+Streamlit 1.67.0 and UI dependencies are installed from separate
+dashboard/requirements.txt, leaving Airflow image requirements unchanged.
+Validation: 18 offline aggregation/query/UI checks passed, including mixed
+currencies, incomplete costs, unknown geography, date/currency filtering,
+empty results, refresh behavior and sanitized errors. Ruff and pip check passed.
+UI tests use mocked warehouse reads, not fabricated production dashboard data.
+
+Two read-only live checks were attempted. Snowflake rejected session creation
+with DatabaseError 250001; safe message classification indicates an unavailable
+or disabled account/user/warehouse. Live reporting data has therefore not been
+verified. Asked the user to check the Snowflake browser account status; no
+password, key, account status or warehouse permissions were changed. The app
+shows a sanitized connection error until access is restored. Startup instructions
+and the repeatable read-only smoke check are in dashboard/README.md.
+
+The user confirmed the account/trial is suspended or expired. This is an
+external account-access blocker, not a successful live dashboard connection.
+Streamlit was started locally in the background; its health endpoint returned
+HTTP 200/ok and the listener was verified at 127.0.0.1:8501 only. Restoring the
+existing Snowflake account or configuring an active account with built marts is
+required before live charts can be verified. No billing or account changes were
+made. Dashboard work remains uncommitted and unpushed.
