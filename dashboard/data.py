@@ -6,6 +6,7 @@ import os
 import re
 from contextlib import closing
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pandas as pd
 
@@ -20,6 +21,20 @@ MEASURES = (
 )
 
 
+def backend_name():
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parents[1] / '.env')
+    return 'DuckDB' if os.getenv('DASHBOARD_BACKEND', 'snowflake') == 'duckdb' else 'Snowflake'
+
+
+def published_folder():
+    root = Path(__file__).resolve().parents[1] / 'local_warehouse' / 'reports'
+    version = (root/'CURRENT').read_text(encoding='utf-8').strip()
+    if not re.fullmatch(r'[0-9]{8}T[0-9]{6}_[a-f0-9]{8}',version):
+        raise ValueError('Invalid reporting snapshot pointer')
+    return root/version
+
+
 def identifier(value: str) -> str:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
         raise ValueError("Dashboard database/schema names must be plain SQL identifiers.")
@@ -28,6 +43,8 @@ def identifier(value: str) -> str:
 
 def warehouse_identity() -> tuple[str, ...]:
     """Nonsecret cache namespace prevents mixing different accounts or roles."""
+    if backend_name() == 'DuckDB':
+        return ('duckdb','local','readonly',str(published_folder()),'ecommerce','marts')
     settings = load_settings()
     return (settings.account, settings.user, settings.role, settings.warehouse,
             identifier(settings.database), identifier(os.getenv("SNOWFLAKE_MARTS_SCHEMA", "MARTS")))
@@ -78,6 +95,9 @@ def read_frame(connection, sql: str, params=None) -> pd.DataFrame:
 
 
 def load_catalog(identity: tuple[str, ...]) -> pd.DataFrame:
+    if identity[0] == 'duckdb':
+        daily = pd.read_parquet(Path(identity[3])/'daily.parquet')
+        return daily.groupby('order_currency')['order_date'].agg(first_date='min',last_date='max').reset_index()
     database, schema = map(identifier, identity[-2:])
     with closing(open_connection()) as connection:
         return read_frame(connection, f"""
@@ -90,6 +110,14 @@ def load_catalog(identity: tuple[str, ...]) -> pd.DataFrame:
 def load_reports(identity: tuple[str, ...], start: date, end: date, currency: str) -> dict:
     if start > end:
         raise ValueError("Start date must not be after end date.")
+    if identity[0] == 'duckdb':
+        folder = Path(identity[3])
+        frames = {}
+        for name in ('daily','regional'):
+            frame = pd.read_parquet(folder/f'{name}.parquet')
+            dates = pd.to_datetime(frame.order_date).dt.date
+            frames[name] = frame.loc[dates.between(start,end) & frame.order_currency.eq(currency)].copy()
+        return dict(frames, freshness=pd.read_parquet(folder/'freshness.parquet'), fetched_at=datetime.now(UTC))
     database, schema = map(identifier, identity[-2:])
     measures = ", ".join(MEASURES)
     # Values are bound parameters. Only validated configuration supplies identifiers.

@@ -5,7 +5,7 @@
     {% endif %}
     {% if is_incremental() %}
         previous.order_item_id is null
-        or e._batch_date >= dateadd(day, -{{ lookback }}, watermark.latest_batch_date)
+        or e._batch_date >= {{ dbt.dateadd('day', -lookback, 'watermark.latest_batch_date') }}
         or e._source_loaded_at >= watermark.latest_source_load
         or previous.customer_key is distinct from c.customer_key
         or previous.product_key is distinct from p.product_key

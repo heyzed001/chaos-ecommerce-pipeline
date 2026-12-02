@@ -1,0 +1,8 @@
+chaos_ecommerce:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH') }}"
+      schema: staging
+      threads: 1

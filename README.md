@@ -52,6 +52,11 @@ Airflow runs separately in Docker; do not install it into the dbt environment.
 
 ## Sales dashboard
 
+For free local operation without an active Snowflake account, see
+[local_pipeline/README.md](local_pipeline/README.md). The DuckDB execution path
+uses the same business models and publishes tested reporting snapshots for
+Streamlit. Snowflake remains an optional original backend.
+
 Streamlit reads your existing daily and regional Snowflake marts with currency
 and date filters, revenue/order charts, historical-region comparisons, quality
 indicators and CSV downloads. It uses root `.env` and performs read-only queries.

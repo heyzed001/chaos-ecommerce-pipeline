@@ -7,7 +7,7 @@ with ordered as (
 
 select *
 from ordered
-where (previous_day is not null and datediff(day, previous_day, full_date) != 1)
+where (previous_day is not null and {{ dbt.datediff('previous_day', 'full_date', 'day') }} != 1)
     or date_key != year(full_date) * 10000 + month(full_date) * 100 + dayofmonth(full_date)
     or (day_of_week_iso in (6, 7)) != is_weekend
     or month_start_date > full_date

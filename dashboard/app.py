@@ -34,10 +34,10 @@ def amount(value, currency):
 def safe_error(exc):
     # Account/credential-bearing exception strings stay out of the dashboard.
     code = getattr(exc, "errno", None)
-    st.error("Could not read the Snowflake reporting tables. Check your root .env, "
+    st.error("Could not read the reporting tables. Check your configuration, "
              "network, role permissions, and that the dbt marts have been built.")
     st.caption(f"Error type: {type(exc).__name__}" + (f" · Code: {code}" if code is not None else ""))
-    st.info(data.error_hint(exc))
+    st.info("Run the local pipeline to publish reports first." if data.backend_name() == "DuckDB" else data.error_hint(exc))
     st.stop()
 
 
@@ -54,7 +54,7 @@ def main():
     st.caption("Revenue trends, historical customer regions, and the records behind the numbers.")
     with st.sidebar:
         st.header("Explore sales")
-        if st.button("Refresh Snowflake data", use_container_width=True):
+        if st.button("Refresh data", width="stretch"):
             cached_catalog.clear()
             cached_reports.clear()
         st.caption("Reads are cached for five minutes. Refresh retrieves current warehouse results.")
@@ -79,7 +79,7 @@ def main():
                                  min_value=first, max_value=last, key=f"dates_{currency}")
         st.caption(f"Available order dates: {first:%d %b %Y} – {last:%d %b %Y}")
         st.divider()
-        st.caption("MARTS · Snowflake\n\nA daily pipeline updates these reports. This page does not start Airflow or modify data.")
+        st.caption(f"MARTS / {data.backend_name()}\n\nA daily pipeline updates these reports. This page does not start Airflow or modify data.")
     if len(selected) != 2:
         st.info("Choose both a start and end date.")
         return
@@ -104,7 +104,7 @@ def main():
     fresh = reports["freshness"].iloc[0]
     fetched = reports["fetched_at"].astimezone(ZoneInfo("Africa/Lagos"))
     batch = fresh["latest_fact_batch"]
-    st.caption(f"Latest fact arrival batch: {batch} · Read from Snowflake: {fetched:%d %b %Y, %H:%M} Lagos")
+    st.caption(f"Latest fact arrival batch: {batch} · Read from warehouse: {fetched:%d %b %Y, %H:%M} Lagos")
     if pd.notna(batch) and (datetime.now(ZoneInfo("Africa/Lagos")).date() - pd.Timestamp(batch).date()).days > 2:
         st.warning("The latest fact batch is more than two days old. Check Airflow before interpreting recent trends.")
     overview, regions, quality = st.tabs(["Revenue", "Regions", "Data quality"])
@@ -119,13 +119,13 @@ def main():
                 y=alt.Y("revenue_amount:Q", title=f"Revenue ({currency})", scale=alt.Scale(zero=True)),
                 tooltip=[alt.Tooltip("order_date:T", title="Order date"), alt.Tooltip("revenue_amount:Q", format=",.2f")],
             ).properties(height=320)
-            st.altair_chart(chart, use_container_width=True)
+            st.altair_chart(chart, width="stretch")
         with right:
             st.subheader("Daily eligible orders")
             st.altair_chart(alt.Chart(series).mark_bar(color="#334155").encode(
                 x=alt.X("order_date:T", title="Order date"), y=alt.Y("order_count:Q", title="Orders"),
                 tooltip=["order_date:T", "order_count:Q"],
-            ).properties(height=320), use_container_width=True)
+            ).properties(height=320), width="stretch")
         st.caption("Dates without summary rows are not converted to zero. Late arrivals can revise earlier order dates.")
         a, b = st.columns(2)
         a.metric("Known cost total", amount(totals["cost"], currency))
@@ -133,7 +133,7 @@ def main():
         if totals["cost"] is None or totals["margin"] is None:
             st.info("Cost or margin is unavailable because an included sales group has incomplete costs. Revenue is retained.")
         with st.expander("Daily figures and export"):
-            st.dataframe(daily, hide_index=True, use_container_width=True)
+            st.dataframe(daily, hide_index=True, width="stretch")
             st.download_button("Download daily CSV", daily.to_csv(index=False),
                                f"daily_revenue_{currency}_{start}_{end}.csv", "text/csv")
     with regions:
@@ -153,9 +153,9 @@ def main():
                     x=alt.X("revenue_amount:Q", title=f"Revenue ({currency})"),
                     y=alt.Y("location:N", sort="-x", title=None),
                     tooltip=["location:N", alt.Tooltip("revenue_amount:Q", format=",.2f")],
-                ).properties(height=max(220, len(top) * 30)), use_container_width=True)
+                ).properties(height=max(220, len(top) * 30)), width="stretch")
                 st.caption("Top 15 locations by revenue; the table includes all matching locations. Unknown geography is retained.")
-                st.dataframe(grouped, hide_index=True, use_container_width=True)
+                st.dataframe(grouped, hide_index=True, width="stretch")
                 st.download_button("Download regional CSV", grouped.to_csv(index=False),
                                    f"regional_revenue_{currency}_{start}_{end}.csv", "text/csv")
     with quality:
@@ -172,7 +172,7 @@ def main():
         }
         checks = pd.DataFrame([{"Indicator": label, "Item records": int(daily[field].sum())}
                                for field, label in labels.items()])
-        st.dataframe(checks, hide_index=True, use_container_width=True)
+        st.dataframe(checks, hide_index=True, width="stretch")
         st.caption("Indicators overlap and must not be added together. Missing cost does not automatically exclude sales revenue.")
         with st.expander("Definitions and freshness"):
             st.write("Average order value = selected net line revenue ÷ eligible order count. "

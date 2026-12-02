@@ -1,0 +1,5 @@
+FROM chaos-airflow:3.2.2-python3.12-cosmos1.16.0
+USER airflow
+COPY local_pipeline/requirements.txt /tmp/local-requirements.txt
+RUN PIP_CONSTRAINT= /opt/pipeline-venv/bin/python -m pip install --no-user -r /tmp/local-requirements.txt \
+    && /opt/pipeline-venv/bin/python -m pip check

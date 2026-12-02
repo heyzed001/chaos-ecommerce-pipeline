@@ -12,7 +12,7 @@ def main() -> int:
     try:
         identity = warehouse_identity()
         catalog = load_catalog(identity)
-        print(f"Connected to Snowflake. Currency groups available: {len(catalog)}")
+        print(f"Reporting source available. Currency groups available: {len(catalog)}")
         if catalog.empty:
             print("The daily mart is empty. Complete a pipeline run before displaying sales.")
             return 0
@@ -22,7 +22,7 @@ def main() -> int:
         reports = load_reports(identity, start, end, row["order_currency"])
         print(f"Daily rows read: {len(reports['daily'])}; regional rows read: {len(reports['regional'])}")
         print(f"Metric calculation valid: {bool(summarize(reports['daily']))}")
-        print("Only SELECT queries were executed; no warehouse tables were changed.")
+        print("Read-only reporting check completed; no warehouse tables were changed.")
         return 0
     except Exception as exc:  # noqa: BLE001 — keep secrets out of terminal diagnostics
         print(f"Check failed: {type(exc).__name__}; code: {getattr(exc, 'errno', None)}")

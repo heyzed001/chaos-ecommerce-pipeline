@@ -57,8 +57,8 @@ with joined as (
 
 select
     *,
-    (quantity * unit_price)::number(18, 2) as gross_line_amount,
-    (quantity * unit_cost)::number(18, 2) as line_cost,
-    (line_total - quantity * unit_cost)::number(18, 2) as line_margin,
-    case when is_revenue_eligible then line_total else 0 end::number(18, 2) as revenue_amount
+    (quantity * unit_price)::decimal(18, 2) as gross_line_amount,
+    (quantity * unit_cost)::decimal(18, 2) as line_cost,
+    (line_total - quantity * unit_cost)::decimal(18, 2) as line_margin,
+    case when is_revenue_eligible then line_total else 0 end::decimal(18, 2) as revenue_amount
 from joined

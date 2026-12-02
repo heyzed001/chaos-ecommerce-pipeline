@@ -12,26 +12,26 @@
 {% macro customer_snapshot_rows() %}
     {% set batch_date = customer_snapshot_date() %}
     select
-        nullif(trim(_record:customer_id::varchar), '') as customer_id,
-        nullif(trim(_record:first_name::varchar), '') as first_name,
-        nullif(trim(_record:last_name::varchar), '') as last_name,
-        nullif(lower(trim(_record:email::varchar)), '') as email,
-        nullif(trim(_record:phone::varchar), '') as phone,
-        nullif(trim(_record:address_line::varchar), '') as address_line,
-        nullif(trim(_record:city::varchar), '') as city,
-        nullif(trim(_record:region::varchar), '') as region,
-        nullif(trim(_record:country::varchar), '') as country,
-        nullif(trim(_record:postal_code::varchar), '') as postal_code,
-        {{ source_date('_record:signup_date') }} as signup_date,
-        lower(trim(_record:customer_segment::varchar)) as customer_segment,
-        {{ source_timestamp('_record:updated_at') }} as updated_at
+        nullif(trim({{ record_value('customer_id') }}::varchar), '') as customer_id,
+        nullif(trim({{ record_value('first_name') }}::varchar), '') as first_name,
+        nullif(trim({{ record_value('last_name') }}::varchar), '') as last_name,
+        nullif(lower(trim({{ record_value('email') }}::varchar)), '') as email,
+        nullif(trim({{ record_value('phone') }}::varchar), '') as phone,
+        nullif(trim({{ record_value('address_line') }}::varchar), '') as address_line,
+        nullif(trim({{ record_value('city') }}::varchar), '') as city,
+        nullif(trim({{ record_value('region') }}::varchar), '') as region,
+        nullif(trim({{ record_value('country') }}::varchar), '') as country,
+        nullif(trim({{ record_value('postal_code') }}::varchar), '') as postal_code,
+        {{ source_date(record_value('signup_date')) }} as signup_date,
+        lower(trim({{ record_value('customer_segment') }}::varchar)) as customer_segment,
+        {{ source_timestamp(record_value('updated_at')) }} as updated_at
     from {{ source('raw', 'customers') }}
     {% if batch_date is not none %}
     where _batch_date = '{{ batch_date }}'::date
     {% endif %}
     qualify row_number() over (
         partition by customer_id
-        order by {{ source_timestamp('_record:updated_at') }} desc nulls last,
+        order by {{ source_timestamp(record_value('updated_at')) }} desc nulls last,
             _batch_date desc, _event_id desc
     ) = 1
 {% endmacro %}

@@ -26,7 +26,7 @@
     {%- set chosen_schema = default_schema if custom_schema_name is none
                             else custom_schema_name | trim -%}
 
-    {%- if target.name in ('dev', 'prod') -%}
+    {%- if target.name in ('dev', 'prod', 'local') -%}
         {{ chosen_schema }}
     {%- else -%}
         {{ target.name | upper }}_{{ chosen_schema }}

@@ -8,6 +8,8 @@
 **/profiles.yml
 **/.user.yml
 .venv
+.venv-duckdb
+local_warehouse
 **/.venv
 **/__pycache__
 **/.pytest_cache

@@ -9,7 +9,7 @@
 with watermark as (
     select
         coalesce(max(_batch_date), '1900-01-01'::date) as latest_batch_date,
-        coalesce(max(_source_loaded_at), '1900-01-01'::timestamp_ltz) as latest_source_load
+        coalesce(max(_source_loaded_at), '1900-01-01'::{{ dbt.type_timestamp() }}) as latest_source_load
     from {{ this }}
 )
 {% endif %}

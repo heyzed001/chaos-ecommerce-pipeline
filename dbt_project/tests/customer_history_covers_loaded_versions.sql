@@ -4,10 +4,10 @@
 {% set batch_date = customer_snapshot_date() %}
 with expected as (
     select distinct
-        nullif(trim(_record:customer_id::varchar), '') as customer_id,
-        {{ source_timestamp('_record:updated_at') }} as updated_at,
-        nullif(trim(_record:address_line::varchar), '') as address_line,
-        nullif(trim(_record:region::varchar), '') as region
+        nullif(trim({{ record_value('customer_id') }}::varchar), '') as customer_id,
+        {{ source_timestamp(record_value('updated_at')) }} as updated_at,
+        nullif(trim({{ record_value('address_line') }}::varchar), '') as address_line,
+        nullif(trim({{ record_value('region') }}::varchar), '') as region
     from {{ source('raw', 'customers') }}
     {% if batch_date is not none %}
     where _batch_date <= '{{ batch_date }}'::date

@@ -1,0 +1,62 @@
+# Automatically loaded with docker-compose.yaml by `docker compose` in airflow/.
+services:
+  airflow-apiserver:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse
+  airflow-scheduler:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse
+  airflow-dag-processor:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse
+  airflow-worker:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse
+  airflow-triggerer:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse
+  airflow-init:
+    image: chaos-airflow:duckdb-local
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile.local
+    environment:
+      DUCKDB_PATH: /opt/pipeline/local_warehouse/ecommerce.duckdb
+    volumes:
+      - ../local_pipeline:/opt/pipeline/local_pipeline:ro
+      - ../local_warehouse:/opt/pipeline/local_warehouse

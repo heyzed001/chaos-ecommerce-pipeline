@@ -13,7 +13,7 @@ select
     signup_date,
     customer_segment,
     updated_at,
-    dbt_valid_from::timestamp_ntz as valid_from,
-    dbt_valid_to::timestamp_ntz as valid_to,
+    dbt_valid_from::{{ dbt.type_timestamp() }} as valid_from,
+    dbt_valid_to::{{ dbt.type_timestamp() }} as valid_to,
     dbt_valid_to is null as is_current
 from {{ ref('snap_customers') }}

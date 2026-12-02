@@ -1,6 +1,6 @@
 select
     {{ dbt_utils.generate_surrogate_key([
-        'customer_id', "to_char(valid_from, 'YYYY-MM-DD HH24:MI:SS.FF9')"
+        'customer_id', customer_key_timestamp()
     ]) }} as customer_key,
     customer_version_id,
     customer_id,

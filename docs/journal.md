@@ -391,3 +391,39 @@ HTTP 200/ok and the listener was verified at 127.0.0.1:8501 only. Restoring the
 existing Snowflake account or configuring an active account with built marts is
 required before live charts can be verified. No billing or account changes were
 made. Dashboard work remains uncommitted and unpushed.
+
+## DuckDB migration - 2026-12-02
+
+Created local_warehouse/ecommerce.duckdb after confirming the user had created
+only a directory. Root .env selects the DuckDB path and dashboard backend;
+existing Snowflake credentials are retained but unused locally. Added a local
+runner with transactional four-entity RAW JSON replacement, chronological
+snapshot replay, resumable completed-date checkpoints, freshness, builds and tests.
+Adapter-aware shared SQL preserves the original Snowflake path. Local customer
+hash formatting differs by engine, so local facts/dimensions are rebuilt together.
+
+Replayed available history through December 1. The local dbt build passed 321
+selected nodes (12 materialized models and 309 tests); two ephemeral models
+inline their SQL. All 12 snapshot-related tests passed too, including one
+relationship check also selected by the main build. All 54 existing offline
+dbt/dashboard checks and two native loader/publication tests passed.
+
+Reports are published only after tests pass, as immutable Parquet versions
+selected by an atomic CURRENT pointer. Streamlit reads these versions instead
+of opening DuckDB during writes. Live UI checks loaded 30 daily/300 regional
+rows for the last month and rendered nine metrics without exceptions.
+
+Added chaos_ecommerce_local and a DuckDB Docker extension/default Compose
+override. The local DAG uses one serial writer task for generation, loading,
+snapshots, builds, tests and publication, retaining the email callbacks. Its
+first daily batch is December 2, due December 3 at 10:20 Lagos. The original
+Snowflake Cosmos DAG remains paused; its granular graph is retained separately.
+
+The first actual Airflow local rerun of December 1 returned exit code zero and
+passed before/after counts: customer snapshot/dimension 618, product dimension
+200, fact 10,344, and zero invalid fact keys. Freshness and model/snapshot tests
+passed, then reports were published. This checks count stability and fact keys,
+not equality of every field. The local schedule is enabled; cloud billing and
+remote Snowflake tables were not changed. Databases, reports, logs and the new
+environment are excluded from Git/image context. See local_pipeline/README.md.
+Migration changes are not committed or pushed yet.

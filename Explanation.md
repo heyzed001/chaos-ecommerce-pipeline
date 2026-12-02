@@ -3,8 +3,8 @@
 A plain-language guide to what this project does, what each layer contributes,
 how it was built, and what its checklists mean.
 
-**Project status covered:** pipeline history through November 10, 2026, with
-the local Streamlit dashboard addition on December 1, 2026.
+**Project status covered:** original Snowflake history, the December 1 dashboard,
+and the December 2, 2026 working DuckDB migration described at the end.
 
 This guide describes the code and recorded results in this repository. The
 checklists below explain the work by topic; they are not a claim that every
@@ -1501,3 +1501,24 @@ or expired. The local server passed its health check, but live data access still
 needs confirmation after Snowflake access is restored. See
 [dashboard/README.md](dashboard/README.md) for local startup and
 `python -m dashboard.check_connection` for a read-only connection test.
+
+### Working DuckDB migration: December 2, 2026
+
+The free local path is now implemented and verified. DuckDB stores RAW JSON,
+snapshots and marts in local_warehouse/ecommerce.duckdb. Existing Parquet history
+was replayed chronologically through December 1 and the model/source and snapshot
+tests passed. Shared dbt models support both engines through adapter-aware
+extraction/types/calendar macros; the suspended Snowflake account is not needed.
+
+Streamlit now reads completed local reporting snapshots, so it does not hold a
+database lock while the pipeline writes. Live data and UI rendering were checked.
+The local Airflow rerun confirmed unchanged before/after counts, with 10,344
+fact items, 618 customer versions, and zero invalid fact keys. The earlier open
+count-verification item is therefore completed for DuckDB; it does not establish
+that the suspended Snowflake account was reverified.
+
+Use chaos_ecommerce_local for local scheduling. It has one writer task to avoid
+DuckDB process-lock conflicts, rather than Cosmos's parallel per-model tasks.
+The original Snowflake Cosmos DAG is retained and paused. The local DAG is
+enabled for 10:20 Lagos completed-day batches, beginning with December 2 data
+on December 3. Setup/commands are in [local_pipeline/README.md](local_pipeline/README.md).
