@@ -1,98 +1,241 @@
-# Chaos e-commerce pipeline
+# Chaos E-commerce Pipeline
 
-An e-commerce data engineering project using Python, Snowflake, dbt, Airflow,
-and Docker. The simulator generates repeatable source data with duplicates,
-late arrivals, missing values, incorrect totals, and optional schema drift.
+An end-to-end data engineering portfolio project that turns deliberately messy
+e-commerce data into tested sales reports. I built the process from source-data
+generation to a dashboard, including customer history, repeatable loading,
+incremental transformations, daily scheduling, and email alerts.
 
-## Continue on another computer
+**Current stack:** Python · Parquet · DuckDB · dbt · Apache Airflow · Docker · Streamlit
 
-Install Git and Python 3.12, then clone this repository:
+The project runs locally. It originally used Snowflake; I migrated the working
+pipeline to DuckDB after the trial expired, adapting the shared dbt models and
+publishing reporting files that Streamlit can read while the warehouse updates.
 
-```powershell
-git clone https://github.com/heyzed001/chaos-ecommerce-pipeline.git
-cd chaos-ecommerce-pipeline
-py -3.12 -m venv .venv
-& .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
+[Setup](local_pipeline/README.md) · [Full walkthrough](MMM.md) ·
+[Detailed explanations](Explanation.md) · [Development journal](docs/journal.md)
 
-On macOS or Linux, use `python3.12 -m venv .venv` and
-`source .venv/bin/activate` instead. Select the new `.venv` interpreter in your
-editor. Virtual environments are machine-specific and must be recreated.
+## The problem I set out to solve
 
-Create local configuration from the credential-free templates:
+An online shop's data does not arrive perfectly organized. An order can appear
+twice, arrive late, contain an invalid quantity, or disagree with its item
+totals. A customer can change address, and a new field can appear in a source
+file halfway through the project's history.
 
-```powershell
-Copy-Item .env.example .env
-Copy-Item dbt_project\profiles.yml.example dbt_project\profiles.yml
-```
+If those records go straight into a dashboard, revenue can be overstated and
+historical sales can be assigned to the wrong region. This project demonstrates
+how to retain the original data, apply explicit reporting rules, preserve
+customer changes, and test the results before making them available to viewers.
+All source business data is simulated.
 
-Edit root `.env` with your account and credentials; keep real secrets out of
-Git. Ingestion reads this file independently of the working directory. Your
-existing `.gitignore/.env` is supported only as a legacy fallback when root
-`.env` is absent; new clones use a normal `.gitignore` file, not a directory.
-Keep root `.env` as the authoritative local configuration.
+## Architecture
 
-Load variables into PowerShell and install the dbt packages:
+![Current architecture: Airflow schedules Python generation, DuckDB loading, dbt transformations and tests, publication, and Streamlit reporting](docs/images/pipeline-architecture.png)
 
-```powershell
-. .\dbt_project\load_env.ps1
-dbt deps --project-dir dbt_project --profiles-dir dbt_project
-dbt debug --project-dir dbt_project --profiles-dir dbt_project
-```
+Airflow starts the daily job inside Docker. Python generates the files and
+loads them into DuckDB; dbt captures customer history and builds the analytical
+tables. After validation succeeds, the runner publishes a completed set of
+Parquet reports. Streamlit reads that published version.
 
-On bash-compatible shells, use `set -a; source .env; set +a` instead of the
-PowerShell helper. The dbt profile template contains environment references,
-not credentials. `profiles.yml` stays local and ignored; its `.example` is
-included in Git. If your VS Code dbt extension requires a project-local `.env`,
-copy root `.env` to `dbt_project/.env` and refresh that copy after credential
-changes. Both real environment files are ignored.
+The architecture image reflects the current local implementation. The original
+[editable architecture drawing](docs/Chaos%20E-commerce%20Pipeline%28Architecture%29.drawio)
+records the earlier cloud design. The schema images below are adapted from the
+editable source and star schema drawings, with selected fields for readability.
 
-Airflow runs separately in Docker; do not install it into the dbt environment.
+## How the data moves through the project
 
-## Sales dashboard
+### 1. Generate realistic source data
 
-For free local operation without an active Snowflake account, see
-[local_pipeline/README.md](local_pipeline/README.md). The DuckDB execution path
-uses the same business models and publishes tested reporting snapshots for
-Streamlit. Snowflake remains an optional original backend.
+The Python simulator uses Faker, pandas, and PyArrow to generate customers,
+products, orders, and order items as dated Parquet files. A fixed seed and stable
+identifiers make the same configuration and dates repeatable.
 
-Streamlit reads your existing daily and regional Snowflake marts with currency
-and date filters, revenue/order charts, historical-region comparisons, quality
-indicators and CSV downloads. It uses root `.env` and performs read-only queries.
+The simulator deliberately introduces duplicates, late-arriving orders, missing
+contact details, negative quantities, incorrect order totals, and schema drift.
+Daily JSON files in `data/_chaos_log/` record the injected problems so I can
+compare the intended defects with the pipeline's behavior.
 
-From the repository root with your Python environment activated:
+### 2. Load the original records into RAW
 
-```powershell
-python -m pip install -r dashboard/requirements.txt
-python -m streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
-```
+The local loader checks that all four entity files exist before changing a
+batch. It replaces that date's RAW records for all four entities in one DuckDB
+transaction and keeps the original record in JSON alongside event, batch,
+source-file, and load-time metadata.
 
-Open **http://localhost:8501**. See [dashboard/README.md](dashboard/README.md)
-for permissions, refresh behavior, testing and the legacy local interpreter path.
+JSON allows an added source field to be retained without immediately changing
+the RAW table. Exposing that field in a typed dbt model remains an explicit
+modeling decision. Rerunning a date replaces its RAW batch rather than appending
+another copy.
 
-## Generate source data
+### 3. Clean and deduplicate in staging
 
-From the repository root with the environment activated:
+The four staging models standardize names and values, cast dates and numeric
+types, normalize blank strings, and keep the latest record per business key
+using `ROW_NUMBER()`.
 
-```powershell
-python -m simulator.generate --start 2026-10-05 --end 2026-11-03
-```
+Missing values and invalid records are handled explicitly through NULL values,
+flags, tests, and downstream reporting rules. They are not all silently filled
+with defaults or removed from the original data.
 
-This writes Parquet datasets and daily chaos logs under `data/`. Generated
-data is excluded from Git; regenerate it on each computer. The same dates,
-seed, and configuration produce the same records. Rerunning replaces the
-files for the requested dates.
+### 4. Capture customer history
 
-## Sync work between computers
+A dbt snapshot stores customer changes as Slowly Changing Dimension Type 2
+(SCD2) versions. The history exposes `valid_from`, `valid_to`, and `is_current`;
+each version receives its own deterministic customer key.
 
-Before starting work, run `git pull --ff-only`. After making changes:
+For example, if a customer moves from one region to another, the earlier version
+remains available. An order joins to the customer version valid when the order
+was placed, preserving the region associated with that historical sale.
+Historical batches are replayed chronologically to capture those changes.
 
-```powershell
-git add .
-git commit -m "Describe your changes"
-git push
-```
+### 5. Enrich order items and build the star schema
 
-Commit and push before switching computers. See `docs/journal.md` for project
-notes and `docs/` for the architecture and data models.
+Intermediate models connect order lines to their headers, products, and
+historical customer versions. They calculate line measures and expose missing
+matches and invalid quantities for validation and reporting.
+
+The marts layer builds three dimensions and one central fact table. The fact's
+grain is **one row per order item**, identified by `order_item_id`. It uses an
+incremental `MERGE`, updating matching keys and inserting new ones. An
+eight-day arrival-batch lookback, load watermarks, missing-key checks, and changed
+dimension/eligibility checks allow late data and corrections to be reconsidered.
+
+### 6. Turn validated facts into business summaries
+
+Two summary marts provide daily revenue and revenue by historical customer
+region. They are rebuilt from the current fact so late-arrival corrections flow
+into the summaries after the fact updates.
+
+Reporting includes eligible orders with valid line quantities and arithmetic.
+Cancelled/returned orders and invalid lines remain visible in diagnostic counts
+while contributing no reported sales. Currencies stay separate. Missing costs
+remain unknown in the affected cost/margin totals instead of becoming zero.
+Shipping and order-header totals are not counted again on every item.
+
+### 7. Check the results before publication
+
+dbt tests check uniqueness, required values, relationships, accepted values,
+customer validity intervals, fact completeness, calendar integrity, and
+agreement between the daily and regional summaries. Source freshness warns
+after 24 hours and errors after 48 hours based on the ingestion timestamp.
+
+The optional idempotency check compares before/after counts and fact-key
+validity for a repeat run with unchanged input. Stable counts help detect
+duplicates; they do not prove that every field is identical. Python tests cover
+loader behavior, publication, dashboard calculations, filters, and refreshes.
+
+### 8. Publish reports and display them in Streamlit
+
+After the required checks pass, the runner writes immutable reporting Parquet
+files into a new version folder and atomically changes a `CURRENT` pointer.
+Failures before publication leave the previous successful version selected.
+
+Streamlit reads those published files rather than opening the live DuckDB
+database. The dashboard shows revenue, orders, units, average order value,
+regional comparisons, cost/margin availability, quality indicators, and CSV
+exports. It checks for a new publication every minute while active and can
+automatically follow the latest 30 days or preserve a custom date range.
+
+## Source data model
+
+![Operational source model: customers have orders, orders have order items, and products appear on order items](docs/images/source-data-model.png)
+
+| Source entity | What one record describes | How it connects |
+|---|---|---|
+| Customers | A customer's details at a source update | One customer can place many orders |
+| Products | A product and its catalogue attributes | One product can appear on many order items |
+| Orders | A purchase header, including customer and status | One order can contain many items |
+| Order items | A product line with quantity, charged price, and cost | Links an order to a product |
+
+The simulator emits daily full customer/product snapshots and batches of orders
+and order items. The diagram shows logical source relationships; RAW can
+contain intentional duplicates before staging deduplicates them.
+
+[Open the original editable operational model](docs/Operational%20MODEL.drawio).
+
+## Analytical star schema
+
+![Star schema: dim_customer, dim_product and dim_date connect to the order-item fact, which feeds two revenue marts](docs/images/star-schema.png)
+
+| Model | Purpose |
+|---|---|
+| `dim_customer` | Customer versions with surrogate keys and SCD2 validity intervals |
+| `dim_product` | The latest product catalogue as a Type 1 dimension |
+| `dim_date` | A generated calendar with stable date keys and calendar attributes |
+| `fct_order_items` | Incrementally maintained order lines, dimension keys, measures, and quality flags |
+| `mart_daily_revenue` | Revenue and diagnostic measures by order date and currency |
+| `mart_daily_region_revenue` | Revenue and diagnostic measures by date, currency, historical country, and region |
+
+Historical charged prices and costs come from the order line. Updating the
+current product catalogue does not replace those historical line values.
+The diagram highlights selected columns; the SQL models define the full schema.
+
+[Open the original editable star schema](docs/Chaos_Ecommerce_Star_Schema.drawio).
+
+## Daily orchestration and failure handling
+
+The active Airflow DAG, `chaos_ecommerce_local`, runs at **10:20 AM Africa/Lagos**
+for the preceding completed day. A December 3 scheduled run processes the
+December 2 batch. One serial writer task handles generation, loading,
+snapshots, builds, tests, and publication, avoiding competing DuckDB writers.
+
+Tasks have two retries, allowing three total attempts. Catchup can schedule
+missed intervals when Airflow returns. Configured email callbacks attempt a
+success notification or a final-failure alert through Brevo SMTP. Airflow logs
+contain the detailed run and dbt progress.
+
+The computer and Docker must be running for local execution. The preserved
+Snowflake Cosmos DAG is separate and paused; the active local path runs dbt
+sequentially rather than creating one Airflow task per model.
+
+## Tools and responsibilities
+
+| Tool | What I used it for |
+|---|---|
+| Python and Faker | Repeatable source generation, deliberate defects, loading, and pipeline control |
+| pandas, PyArrow, and Parquet | Data preparation, daily file storage, and reporting exports |
+| DuckDB | Local RAW storage and analytical SQL execution |
+| dbt and dbt-duckdb | Staging, snapshots, joins, dimensions, incremental facts, summaries, and data tests |
+| Airflow and Docker Compose | Scheduling, retries, task logs, and a consistent execution environment |
+| PostgreSQL, Redis, and Celery | Airflow metadata storage, task queuing, and worker execution |
+| Streamlit and Altair | Interactive reporting, charts, filters, and downloads |
+| Brevo SMTP | Email notifications |
+| pytest | Automated Python and dashboard checks |
+| Git and GitHub | Version control and source/documentation sharing |
+
+## What this project demonstrates
+
+- Preserving original records while cleaning and deduplicating downstream.
+- Retaining schema additions in RAW without silently changing typed models.
+- Capturing customer changes and using the correct historical version in facts.
+- Handling repeated loads, late arrivals, corrections, and incremental updates.
+- Making reporting rules and incomplete data visible to dashboard users.
+- Testing data before publishing a consistent reporting version.
+- Automating execution with retries, logs, and email notifications.
+- Adapting an existing warehouse implementation from Snowflake to DuckDB.
+
+The implementation includes 14 dbt models, including two ephemeral models,
+plus the customer snapshot. Product ranking is possible from the fact and product
+dimension, but a dedicated product-performance mart and dashboard page have
+not been added.
+
+## Run it and explore further
+
+Start with the [DuckDB setup and operating guide](local_pipeline/README.md) for
+environment installation, initial historical loading, daily runs, and Docker
+commands. The dashboard runs at `http://localhost:8501`; Airflow is separate at
+`http://localhost:8080`. These are local services, not public hosted demos.
+
+| Guide | What it contains |
+|---|---|
+| [SETUP.md](SETUP.md) | The previous README, including cloning and original Snowflake setup instructions |
+| [Local pipeline guide](local_pipeline/README.md) | Current DuckDB configuration, chronological bootstrap, daily execution, and writer precautions |
+| [Dashboard guide](dashboard/README.md) | Streamlit startup, metrics, filters, refresh behavior, and tests |
+| [MMM.md](MMM.md) | The complete current journey in everyday language with technical explanations |
+| [Explanation.md](Explanation.md) | Detailed layer/checklist explanations and the original project history |
+| [Development journal](docs/journal.md) | Implementation decisions, recorded checks, and fixes |
+
+Source files live in `simulator/`, `local_pipeline/`, `dbt_project/`,
+`airflow/`, and `dashboard/`. The original Snowflake loader remains in
+`ingestion/`. Generated business data, local databases, reports, logs, virtual
+environments, and real credentials are excluded from Git; a fresh clone must
+recreate its environment and generate/load data before the dashboard can report.
