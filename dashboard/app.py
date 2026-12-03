@@ -27,6 +27,18 @@ def cached_reports(identity, start, end, currency):
     return data.load_reports(identity, start, end, currency)
 
 
+@st.fragment(run_every="60s")
+def watch_published_reports(displayed_identity):
+    """Only poll the small published-version pointer; never open DuckDB."""
+    try:
+        latest = data.warehouse_identity()
+    except (OSError, ValueError):
+        st.caption("Automatic update temporarily unavailable. Use Refresh data to retry.")
+        return
+    if latest != displayed_identity:
+        st.rerun()
+
+
 def amount(value, currency):
     return "Unavailable" if value is None or pd.isna(value) else f"{currency} {value:,.2f}"
 
@@ -57,13 +69,16 @@ def main():
         if st.button("Refresh data", width="stretch"):
             cached_catalog.clear()
             cached_reports.clear()
-        st.caption("Reads are cached for five minutes. Refresh retrieves current warehouse results.")
+        auto_sync = st.checkbox("Auto-sync published reports", value=True, key="auto_sync_reports")
+        st.caption("Local reports are checked every minute while this page is active. Refresh data checks immediately.")
     try:
         identity = data.warehouse_identity()
         with st.spinner("Connecting to your reporting marts…"):
             catalog = cached_catalog(identity)
     except Exception as exc:  # noqa: BLE001 — redact provider errors at the UI boundary
         safe_error(exc)
+    if auto_sync and identity[0] == 'duckdb':
+        watch_published_reports(identity)
     if catalog.empty:
         st.info("The daily revenue mart has no rows yet. Complete a successful pipeline run, then refresh.")
         return
@@ -75,8 +90,13 @@ def main():
         currency = st.selectbox("Currency", currencies)
         bounds = catalog.loc[catalog["order_currency"] == currency].iloc[0]
         first, last = pd.Timestamp(bounds["first_date"]).date(), pd.Timestamp(bounds["last_date"]).date()
+        follow_latest = st.checkbox("Follow latest 30 days", value=True, key="follow_latest_dates")
         selected = st.date_input("Order dates", value=(max(first, last - timedelta(days=29)), last),
-                                 min_value=first, max_value=last, key=f"dates_{currency}")
+                                 min_value=first, max_value=last, disabled=follow_latest,
+                                 key=f"dates_latest_{currency}_{last}" if follow_latest else f"dates_{currency}")
+        if follow_latest:
+            selected = (max(first, last - timedelta(days=29)), last)
+        st.caption("Turn off Follow latest 30 days to choose a custom range.")
         st.caption(f"Available order dates: {first:%d %b %Y} – {last:%d %b %Y}")
         st.divider()
         st.caption(f"MARTS / {data.backend_name()}\n\nA daily pipeline updates these reports. This page does not start Airflow or modify data.")

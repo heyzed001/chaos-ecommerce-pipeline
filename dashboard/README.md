@@ -1,6 +1,6 @@
 # Streamlit sales dashboard
 
-Local, read-only reporting from the existing Snowflake marts. It runs separately
+Local, read-only reporting from published DuckDB reports or the existing Snowflake marts. It runs separately
 from Airflow and does not generate data, load batches, run dbt, or change tables.
 
 ## Start it
@@ -14,7 +14,9 @@ python -m streamlit run dashboard/app.py --server.address 127.0.0.1 --server.por
 
 Open **http://localhost:8501**. Keep the terminal running; Ctrl+C stops the app.
 This is separate from Airflow's dashboard on port 8080. Docker is not needed to
-serve this local app; Snowflake must be reachable and its reporting tables built.
+serve this local app. With `DASHBOARD_BACKEND=duckdb` in root `.env`, complete
+the local pipeline first to publish reports. With the Snowflake backend,
+Snowflake must be reachable and its reporting tables built.
 
 The original local environment on this machine is in `.gitignore/.venv`. If it
 is not activated, use its Python explicitly:
@@ -73,12 +75,24 @@ claim missing dates are zero sales. No product-ranking mart is added here.
 
 ## Refresh and checks
 
-Reads are cached for five minutes, namespaced by account/user/role/warehouse/
-database/schema. Refreshing a browser widget can use cached data. **Refresh
-Snowflake data** clears the app's reporting caches and performs new reads.
-Airflow does not push directly to the app; after a successful pipeline run,
-refresh the dashboard to see updated marts. A Snowflake read may resume the
-configured warehouse and consume compute.
+**Auto-sync published reports** checks the local published-version pointer
+every minute while the page is active. A new version triggers a full page
+rerun and fresh reads from that publication. It does not open the live DuckDB
+database, so the dashboard can stay open during pipeline writes. Only a
+successful local pipeline run publishes a new version.
+
+**Follow latest 30 days** is enabled by default. Its date range advances when
+the latest available order date changes. Turn it off to choose a custom range;
+custom selections are retained when new reports arrive. The daily pipeline
+processes the previous day's batch, so December 3's scheduled run normally
+publishes data through December 2.
+
+Reads are cached for five minutes. Local cache keys include the publication
+version; Snowflake keys include account/user/role/warehouse/database/schema.
+Cache expiry alone does not rerun an idle page. **Refresh data** clears the
+reporting caches and reads the current reports immediately. Automatic version
+checks apply to the local DuckDB backend; use Refresh data for Snowflake, where
+a read may resume the configured warehouse and consume compute.
 
 The local app is designed for one configured account/role. It is not a
 multi-tenant application with separate viewer identities. Connection errors

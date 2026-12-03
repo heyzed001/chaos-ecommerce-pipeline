@@ -53,9 +53,50 @@ def test_refresh_and_empty_range(fake_warehouse):
     app = AppTest.from_file(str(APP)).run(timeout=20)
     app.button[0].click().run()
     assert not app.exception
+    app.checkbox(key="follow_latest_dates").uncheck().run()
     app.date_input[0].set_value((date(2026, 11, 2), date(2026, 11, 2))).run()
     assert not app.exception
     assert any("No reported sales" in item.value for item in app.info)
+
+
+def test_published_update_advances_following_dates_but_keeps_custom_range(fake_warehouse, monkeypatch):
+    version = [1]
+    monkeypatch.setattr(data, "warehouse_identity", lambda: ("test", str(version[0]), "role", "wh", "DB", "MARTS"))
+    def catalog(identity):
+        return pd.DataFrame([{"order_currency": "NGN", "first_date": date(2026, 11, 1),
+                              "last_date": date(2026, 11, int(identity[1]) + 1)}])
+    monkeypatch.setattr(data, "load_catalog", catalog)
+    app = AppTest.from_file(str(APP)).run(timeout=20)
+    assert app.date_input[0].value[-1] == date(2026, 11, 2)
+    version[0] = 2
+    app.run()
+    assert not app.exception
+    assert app.date_input[0].value[-1] == date(2026, 11, 3)
+    app.checkbox(key="follow_latest_dates").uncheck().run()
+    selected = (date(2026, 11, 1), date(2026, 11, 2))
+    app.date_input[0].set_value(selected).run()
+    version[0] = 3
+    app.run()
+    assert not app.exception
+    assert tuple(app.date_input[0].value) == selected
+
+
+def test_report_watcher_reruns_with_new_publication(fake_warehouse, monkeypatch):
+    identities = iter([("duckdb", "old", "role", "wh", "DB", "MARTS")])
+    current = ("duckdb", "new", "role", "wh", "DB", "MARTS")
+    monkeypatch.setattr(data, "warehouse_identity", lambda: next(identities, current))
+    reads = []
+    original_reports = data.load_reports
+
+    def reports(identity, start, end, currency):
+        reads.append(identity)
+        return original_reports(identity, start, end, currency)
+
+    monkeypatch.setattr(data, "load_reports", reports)
+    app = AppTest.from_file(str(APP)).run(timeout=20)
+    assert not app.exception
+    assert reads == [current]
+    assert app.metric[0].value == "NGN 100.00"
 
 
 def test_connection_error_does_not_expose_secrets(monkeypatch):

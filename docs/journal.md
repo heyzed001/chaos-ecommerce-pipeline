@@ -427,3 +427,23 @@ not equality of every field. The local schedule is enabled; cloud billing and
 remote Snowflake tables were not changed. Databases, reports, logs and the new
 environment are excluded from Git/image context. See local_pipeline/README.md.
 Migration changes are not committed or pushed yet.
+
+## Dashboard date synchronization - 2026-12-03
+
+The scheduled local run completed at 10:21 Lagos and published reports through
+December 2. The dashboard could still display an older end date because its
+date widget retained the previous selection. Five-minute cache expiry also
+did not automatically rerun an idle Streamlit page.
+
+Added a Streamlit fragment that checks the local CURRENT publication pointer
+every minute while the page is active and reruns the app when it changes.
+Versioned cache keys then select the new reports without opening the live
+DuckDB database. Follow latest 30 days defaults on and advances the selected
+window; turning it off preserves a custom range. Refresh data still performs
+an immediate cache-cleared read. The pipeline continues to process yesterday's
+batch on its normal schedule; dashboard refresh does not run the pipeline.
+
+Validation: all 20 dashboard tests passed, including new-publication reruns,
+advancing dates and preserving custom ranges. A live UI check rendered nine
+metrics without exceptions and selected November 3 through December 2. The
+running Streamlit server's health endpoint returned ok. Changes are local.
